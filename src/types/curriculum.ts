@@ -148,11 +148,22 @@ export interface CustomTopicRecord {
   updatedAtMs: number;
 }
 
+export interface TutorVoiceFeedback {
+  transcript?: string;
+  pronunciationScore?: number | null;
+  pronunciationFeedback?: string;
+  grammarTip?: string;
+  correctedPhrase?: string;
+  replyLang?: 'pt' | 'en' | 'de';
+  voiceUsed?: boolean;
+}
+
 export interface TutorChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
   createdAtMs: number;
+  voiceFeedback?: TutorVoiceFeedback;
 }
 
 export interface TutorChatThread {

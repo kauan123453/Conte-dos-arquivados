@@ -103,6 +103,8 @@ export interface LanguageTrackInfo {
   lessons: LanguageLesson[];
 }
 
+export type GradingMode = 'flexible' | 'strict';
+
 export interface LanguageProgressState {
   xp: number;
   streak: number;
@@ -110,4 +112,5 @@ export interface LanguageProgressState {
   hearts: number;
   completedLessonIds: string[];
   lessonBestScore: Record<string, number>;
+  gradingMode?: GradingMode;
 }

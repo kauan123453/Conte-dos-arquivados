@@ -4,7 +4,9 @@ import {
   Cloud,
   HardDrive,
   History,
+  Loader2,
   MessageSquarePlus,
+  Mic,
   Pencil,
   RotateCcw,
   Search,
@@ -12,6 +14,8 @@ import {
   Sparkles,
   Square,
   Trash2,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import tutorIconImg from '../assets/images/tutor_ia_minimal_1798430132323.jpg';
@@ -34,6 +38,13 @@ import type {
 } from '../types/curriculum';
 import { SafeMarkdown } from '../utils/safeMarkdown';
 import { consumeSseStream } from '../utils/sseClient';
+import {
+  askVoiceCoach,
+  sharedTtsPlayer,
+  transcribeAudio,
+  VoiceRecorder,
+  type VoiceLang,
+} from '../utils/voiceClient';
 
 interface AiTutorDrawerProps {
   isOpen: boolean;
@@ -60,6 +71,26 @@ const QUICK_PROMPTS_GENERAL = [
   'Explique a Queda da Bastilha passo a passo',
   'Me ajude com uma dúvida de Matemática',
   'Como organizar um cronograma semanal BNCC?',
+];
+
+const QUICK_PROMPTS_EN = [
+  'Let’s practice introducing myself in English',
+  'How do I order food in a restaurant naturally?',
+  'Correct my sentence: "He eat the rice yesterday"',
+  'Give me 3 everyday phrases with pronunciation tips',
+];
+
+const QUICK_PROMPTS_DE = [
+  'Lass uns üben, mich auf Deutsch vorzustellen',
+  'Wie bestelle ich höflich einen Kaffee auf Deutsch?',
+  'Wann benutzt man der, die oder das?',
+  'Erkläre mir den Unterschied zwischen ich und mich',
+];
+
+const TUTOR_LANG_OPTIONS: Array<{ id: VoiceLang; label: string; short: string }> = [
+  { id: 'pt', label: 'Português', short: 'PT' },
+  { id: 'en', label: 'Inglês', short: 'EN' },
+  { id: 'de', label: 'Alemão', short: 'DE' },
 ];
 
 function buildSmartTitle(rawQuestion: string): string {
@@ -122,8 +153,24 @@ export function AiTutorDrawer({
   const [error, setError] = useState('');
   const [lastQuestion, setLastQuestion] = useState('');
 
+  // Voz & Idiomas
+  const [tutorLang, setTutorLang] = useState<VoiceLang>('pt');
+  const [autoSpeak, setAutoSpeak] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('acervo_bncc_tutor_autospeak_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [recording, setRecording] = useState(false);
+  const [recordingSec, setRecordingSec] = useState(0);
+  const [audioBusy, setAudioBusy] = useState<'none' | 'transcribing' | 'coaching'>('none');
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
+  const [loadingVoiceId, setLoadingVoiceId] = useState<string | null>(null);
+
   const endRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const recorderRef = useRef<VoiceRecorder | null>(null);
   const loadedUidRef = useRef<string | null>(null);
   const threadsRef = useRef<TutorChatThread[]>(threads);
   const cloudSyncedRef = useRef<Set<string>>(cloudSyncedIds);
@@ -241,8 +288,29 @@ export function AiTutorDrawer({
   }, [loading]);
 
   useEffect(() => {
+    if (!recording) {
+      setRecordingSec(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setRecordingSec((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [recording]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('acervo_bncc_tutor_autospeak_v1', autoSpeak ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, [autoSpeak]);
+
+  useEffect(() => {
     return () => {
       abortRef.current?.abort();
+      recorderRef.current?.cancel();
+      sharedTtsPlayer.stop();
     };
   }, []);
 
@@ -308,10 +376,189 @@ export function AiTutorDrawer({
     ? getGradeById(studentProfile.preferredGradeId)
     : null;
 
+  const speakMessage = (msgId: string, text: string, lang: VoiceLang = tutorLang) => {
+    if (speakingMsgId === msgId || loadingVoiceId === msgId) {
+      sharedTtsPlayer.stop();
+      setSpeakingMsgId(null);
+      setLoadingVoiceId(null);
+      return;
+    }
+    setError('');
+    setLoadingVoiceId(msgId);
+    setSpeakingMsgId(null);
+    void sharedTtsPlayer.playStream({
+      text,
+      language: lang,
+      onStart: () => {
+        setLoadingVoiceId(null);
+        setSpeakingMsgId(msgId);
+      },
+      onEnd: () => {
+        setLoadingVoiceId((cur) => (cur === msgId ? null : cur));
+        setSpeakingMsgId((cur) => (cur === msgId ? null : cur));
+      },
+      onError: (msg) => {
+        setLoadingVoiceId((cur) => (cur === msgId ? null : cur));
+        setSpeakingMsgId((cur) => (cur === msgId ? null : cur));
+        setError(msg);
+      },
+    });
+  };
+
   const stopGeneration = () => {
     abortRef.current?.abort();
     abortRef.current = null;
+    recorderRef.current?.cancel();
+    recorderRef.current = null;
+    setRecording(false);
+    setAudioBusy('none');
+    sharedTtsPlayer.stop();
+    setSpeakingMsgId(null);
+    setLoadingVoiceId(null);
     setLoading(false);
+  };
+
+  const startVoiceRecording = async () => {
+    if (loading || audioBusy !== 'none' || recording) return;
+    setError('');
+    sharedTtsPlayer.stop();
+    setSpeakingMsgId(null);
+    setLoadingVoiceId(null);
+    try {
+      const rec = new VoiceRecorder();
+      recorderRef.current = rec;
+      await rec.start(() => {
+        void finishVoiceRecording('coach');
+      }, 45_000);
+      setRecording(true);
+    } catch (err) {
+      recorderRef.current = null;
+      setRecording(false);
+      setError(
+        err instanceof Error
+          ? err.message.includes('Permission') || err.message.includes('denied')
+            ? 'Permita o acesso ao microfone no navegador para conversar por voz.'
+            : err.message
+          : 'Não foi possível acessar o microfone.',
+      );
+    }
+  };
+
+  const cancelVoiceRecording = () => {
+    recorderRef.current?.cancel();
+    recorderRef.current = null;
+    setRecording(false);
+  };
+
+  const finishVoiceRecording = async (mode: 'transcribe' | 'coach') => {
+    const rec = recorderRef.current;
+    if (!rec) return;
+    recorderRef.current = null;
+    setRecording(false);
+    setError('');
+
+    let recorded;
+    try {
+      recorded = await rec.stop();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao encerrar gravação.');
+      return;
+    }
+
+    if (mode === 'transcribe') {
+      setAudioBusy('transcribing');
+      try {
+        const text = await transcribeAudio({
+          audioBase64: recorded.base64,
+          mimeType: recorded.mimeType,
+          languageHint: tutorLang,
+        });
+        setInput((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Erro ao transcrever o áudio.');
+      } finally {
+        setAudioBusy('none');
+      }
+      return;
+    }
+
+    // Modo conversa por voz + correção de pronúncia
+    setAudioBusy('coaching');
+    setLoading(true);
+    const nowMs = Date.now();
+    const existingThread = activeChatId
+      ? threadsRef.current.find((t) => t.id === activeChatId) ?? null
+      : null;
+    const chatId = existingThread?.id ?? generateTutorChatId();
+    const priorHistory = (existingThread?.messages ?? []).slice(-6).map((m) => ({
+      role: m.role,
+      text: m.text,
+    }));
+
+    try {
+      const result = await askVoiceCoach({
+        audioBase64: recorded.base64,
+        mimeType: recorded.mimeType,
+        targetLang: tutorLang,
+        lessonContext: topic ? `${topic.title} — ${topic.summary.slice(0, 220)}` : undefined,
+        history: priorHistory,
+        studentProfile: studentProfile
+          ? {
+              name: studentProfile.displayName,
+              age: studentProfile.age,
+              gradeLabel: profileGrade?.label,
+              studyGoal: studentProfile.studyGoal,
+            }
+          : undefined,
+      });
+
+      const userText = result.transcript || 'Mensagem de voz';
+      const threadTitle = existingThread?.title ?? buildSmartTitle(userText);
+      const assistantId = `a-${nowMs + 1}`;
+      const newMessages: TutorChatMessage[] = [
+        ...(existingThread?.messages ?? []),
+        {
+          id: `u-${nowMs}`,
+          role: 'user',
+          text: `🎤 ${userText}`,
+          createdAtMs: nowMs,
+        },
+        {
+          id: assistantId,
+          role: 'assistant',
+          text: result.reply,
+          createdAtMs: nowMs + 1,
+          voiceFeedback: {
+            transcript: result.transcript,
+            pronunciationScore: result.pronunciationScore,
+            pronunciationFeedback: result.pronunciationFeedback,
+            grammarTip: result.grammarTip,
+            correctedPhrase: result.correctedPhrase,
+            replyLang: result.replyLang,
+            voiceUsed: true,
+          },
+        },
+      ];
+
+      setActiveChatId(chatId);
+      await persistThread({
+        id: chatId,
+        ownerId: userId ?? 'local',
+        title: threadTitle,
+        topicId: existingThread?.topicId ?? topic?.id,
+        topicTitle: existingThread?.topicTitle ?? topic?.title,
+        messages: newMessages,
+        updatedAtMs: Date.now(),
+      });
+
+      // Fala a resposta automaticamente com voz humanizada de baixa latência!
+      speakMessage(assistantId, result.reply, result.replyLang);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao analisar sua voz.');
+    } finally {
+      setAudioBusy('none');
+      setLoading(false);
+    }
   };
 
   const handleNewChat = () => {
@@ -467,6 +714,7 @@ export function AiTutorDrawer({
         url: '/api/tutor/stream',
         body: {
           question,
+          tutorLang,
           history: priorHistory,
           topicContext: topic
             ? {
@@ -530,6 +778,9 @@ export function AiTutorDrawer({
         updatedAtMs: Date.now(),
       };
       await persistThread(finalThread);
+      if (autoSpeak && accumulated.trim()) {
+        speakMessage(assistantId, accumulated, tutorLang);
+      }
     } catch (err) {
       if (controller.signal.aborted && controller.signal.reason === 'timeout') {
         setError(
@@ -582,7 +833,14 @@ export function AiTutorDrawer({
     }
   };
 
-  const quickPrompts = topic ? QUICK_PROMPTS_WITH_TOPIC : QUICK_PROMPTS_GENERAL;
+  const quickPrompts =
+    tutorLang === 'en'
+      ? QUICK_PROMPTS_EN
+      : tutorLang === 'de'
+        ? QUICK_PROMPTS_DE
+        : topic
+          ? QUICK_PROMPTS_WITH_TOPIC
+          : QUICK_PROMPTS_GENERAL;
 
   return (
     <div
@@ -870,6 +1128,55 @@ export function AiTutorDrawer({
               </div>
             </div>
 
+            {/* Barra de Idioma da Conversa + Voz Humanizada */}
+            <div className="px-4 sm:px-5 py-2 bg-slate-50/90 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0 flex-wrap">
+              <div className="flex items-center gap-1" role="group" aria-label="Idioma da conversa">
+                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mr-1 hidden sm:inline">
+                  Conversar em:
+                </span>
+                {TUTOR_LANG_OPTIONS.map((opt) => {
+                  const active = tutorLang === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setTutorLang(opt.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                        active
+                          ? 'bg-blue-700 text-white shadow-xs'
+                          : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-blue-400'
+                      }`}
+                    >
+                      <span className="sm:hidden">{opt.short}</span>
+                      <span className="hidden sm:inline">{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !autoSpeak;
+                  setAutoSpeak(next);
+                  if (!next) {
+                    sharedTtsPlayer.stop();
+                    setSpeakingMsgId(null);
+                    setLoadingVoiceId(null);
+                  }
+                }}
+                title="Ativar resposta falada automaticamente"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                  autoSpeak
+                    ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-blue-400'
+                }`}
+              >
+                {autoSpeak ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                <span>{autoSpeak ? 'Voz auto ligada' : 'Voz auto'}</span>
+              </button>
+            </div>
+
             {/* Atalho para o Estúdio IA */}
             {onOpenStudio && (
               <div className="px-4 sm:px-5 py-2 bg-indigo-50/70 dark:bg-indigo-950/30 border-b border-indigo-100 dark:border-indigo-900/60 flex items-center justify-between gap-2 shrink-0">
@@ -927,6 +1234,11 @@ export function AiTutorDrawer({
               ) : (
                 messages.map((msg) => {
                   const isStreamingEmpty = msg.role === 'assistant' && !msg.text && loading;
+                  const vf = msg.voiceFeedback;
+                  const msgLang: VoiceLang = vf?.replyLang ?? tutorLang;
+                  const isSpeakingThis = speakingMsgId === msg.id;
+                  const isLoadingVoiceThis = loadingVoiceId === msg.id;
+
                   return (
                     <div
                       key={msg.id}
@@ -951,7 +1263,86 @@ export function AiTutorDrawer({
                             </span>
                           </div>
                         ) : msg.role === 'assistant' ? (
-                          <SafeMarkdown content={msg.text} compact />
+                          <div className="space-y-2.5">
+                            <SafeMarkdown content={msg.text} compact />
+
+                            {vf && (vf.pronunciationScore !== null || vf.pronunciationFeedback || vf.grammarTip || vf.correctedPhrase) && (
+                              <div className="rounded-xl bg-white/85 dark:bg-slate-900/75 border border-indigo-200/80 dark:border-indigo-800/70 p-2.5 space-y-1.5 text-xs">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-semibold text-indigo-800 dark:text-indigo-200">
+                                    Correção de pronúncia
+                                  </span>
+                                  {typeof vf.pronunciationScore === 'number' && (
+                                    <span
+                                      className={`px-2 py-0.5 rounded-md font-bold text-[11px] ${
+                                        vf.pronunciationScore >= 85
+                                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                          : vf.pronunciationScore >= 65
+                                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                                            : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
+                                      }`}
+                                    >
+                                      {vf.pronunciationScore}/100
+                                    </span>
+                                  )}
+                                </div>
+                                {vf.pronunciationFeedback && (
+                                  <p className="text-slate-700 dark:text-slate-200 leading-snug">
+                                    {vf.pronunciationFeedback}
+                                  </p>
+                                )}
+                                {vf.grammarTip && (
+                                  <p className="text-amber-800 dark:text-amber-200 bg-amber-50/80 dark:bg-amber-950/30 rounded-lg px-2 py-1 leading-snug">
+                                    <strong>Dica:</strong> {vf.grammarTip}
+                                  </p>
+                                )}
+                                {vf.correctedPhrase && (
+                                  <div className="flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-950/70 rounded-lg px-2 py-1.5">
+                                    <span className="text-slate-800 dark:text-slate-100 font-medium truncate">
+                                      Forma natural: “{vf.correctedPhrase}”
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => speakMessage(`${msg.id}-fix`, vf.correctedPhrase!, msgLang)}
+                                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:underline shrink-0"
+                                    >
+                                      <Volume2 className="w-3.5 h-3.5" />
+                                      Ouvir
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {msg.text.trim() && (
+                              <div className="flex items-center gap-2 pt-0.5 border-t border-slate-200/70 dark:border-slate-700/70">
+                                <button
+                                  type="button"
+                                  onClick={() => speakMessage(msg.id, msg.text, msgLang)}
+                                  className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                                    isSpeakingThis
+                                      ? 'bg-blue-700 text-white'
+                                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/80 dark:hover:bg-slate-700/70'
+                                  }`}
+                                >
+                                  {isLoadingVoiceThis ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : isSpeakingThis ? (
+                                    <Square className="w-3 h-3 fill-current" />
+                                  ) : (
+                                    <Volume2 className="w-3.5 h-3.5" />
+                                  )}
+                                  <span>
+                                    {isLoadingVoiceThis
+                                      ? 'Preparando voz...'
+                                      : isSpeakingThis
+                                        ? 'Parar áudio'
+                                        : 'Ouvir resposta'}
+                                  </span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         ) : (
                           msg.text
                         )}
@@ -979,8 +1370,49 @@ export function AiTutorDrawer({
               <div ref={endRef} />
             </div>
 
-            {/* Input + Legal/Safety disclaimer */}
+            {/* Input + Gravador de Voz + Transcrição */}
             <div className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0">
+              {recording ? (
+                <div className="p-3.5 pb-2.5 flex items-center justify-between gap-2 flex-wrap bg-rose-50/80 dark:bg-rose-950/30 border-b border-rose-200/70 dark:border-rose-900/60">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                    <span className="w-2.5 h-2.5 rounded-full bg-rose-600 animate-pulse" />
+                    <span>Gravando ({recordingSec}s)... fale em {tutorLang === 'en' ? 'inglês' : tutorLang === 'de' ? 'alemão' : 'português'}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={cancelVoiceRecording}
+                      className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => finishVoiceRecording('transcribe')}
+                      className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-800 border border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 hover:bg-blue-50"
+                    >
+                      Só transcrever
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => finishVoiceRecording('coach')}
+                      className="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-rose-600 text-white hover:bg-rose-700 shadow-xs"
+                    >
+                      Enviar e corrigir
+                    </button>
+                  </div>
+                </div>
+              ) : audioBusy !== 'none' ? (
+                <div className="px-4 py-2.5 flex items-center gap-2 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50/70 dark:bg-indigo-950/30 border-b border-indigo-100 dark:border-indigo-900/60">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>
+                    {audioBusy === 'transcribing'
+                      ? 'Transcrevendo seu áudio...'
+                      : 'Ouvindo sua pronúncia e preparando resposta em voz...'}
+                  </span>
+                </div>
+              ) : null}
+
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -988,6 +1420,20 @@ export function AiTutorDrawer({
                 }}
                 className="p-4 pb-2.5 flex items-end gap-2"
               >
+                <button
+                  type="button"
+                  onClick={recording ? () => finishVoiceRecording('coach') : startVoiceRecording}
+                  disabled={loading || audioBusy !== 'none'}
+                  aria-label={recording ? 'Parar e enviar áudio' : 'Falar com a IA'}
+                  title={recording ? 'Parar e enviar áudio' : 'Falar por microfone (transcrever ou corrigir pronúncia)'}
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all shrink-0 disabled:opacity-50 ${
+                    recording
+                      ? 'bg-rose-600 text-white animate-pulse'
+                      : 'bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-blue-500 hover:text-blue-700 dark:hover:text-blue-300'
+                  }`}
+                >
+                  {recording ? <Square className="w-4 h-4 fill-current" /> : <Mic className="w-4 h-4" />}
+                </button>
                 <textarea
                   rows={1}
                   value={input}
@@ -998,7 +1444,13 @@ export function AiTutorDrawer({
                       sendQuestion(input);
                     }
                   }}
-                  placeholder="Digite sua dúvida..."
+                  placeholder={
+                    tutorLang === 'en'
+                      ? 'Escreva ou fale em inglês...'
+                      : tutorLang === 'de'
+                        ? 'Escreva ou fale em alemão...'
+                        : 'Digite ou toque no microfone...'
+                  }
                   className="flex-1 resize-none max-h-28 px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
                 {loading ? (

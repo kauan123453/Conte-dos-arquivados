@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { BookOpen, ClipboardCheck, FolderOpen, Languages, Layers, Search, Sparkles } from 'lucide-react';
+import { BookOpen, ClipboardCheck, FolderOpen, GraduationCap, Languages, Layers, Search, Sparkles } from 'lucide-react';
 import { AiStudioView } from './components/AiStudioView';
 import { AiTutorDrawer } from './components/AiTutorDrawer';
 import {
@@ -18,6 +18,7 @@ import { FloatingTutorButton } from './components/FloatingTutorButton';
 import { GradeView } from './components/GradeView';
 import { HomeView } from './components/HomeView';
 import { LanguageCourseView } from './components/LanguageCourseView';
+import { TechCoursesView } from './components/TechCoursesView';
 import { loadLanguageProgress } from './utils/languageProgress';
 import type { LanguageCode, LanguageProgressState } from './types/languages';
 import {
@@ -63,7 +64,7 @@ import type {
   TopicProgressRecord,
 } from './types/curriculum';
 
-type ActiveTab = 'home' | 'grade' | 'topic' | 'search' | 'studio' | 'quiz' | 'languages' | 'archive' | 'review';
+type ActiveTab = 'home' | 'grade' | 'topic' | 'search' | 'studio' | 'quiz' | 'languages' | 'courses' | 'archive' | 'review';
 
 const THEME_STORAGE_KEY = 'acervo_bncc_theme';
 const COOKIE_NOTICE_STORAGE_KEY = 'acervo_bncc_cookie_notice_v1';
@@ -531,9 +532,15 @@ function AppShell() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
+  const openCourses = () => {
+    setActiveTab('courses');
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  };
+
   const navItems: { id: ActiveTab; label: string; mobileLabel: string; icon: typeof Layers; desktopOnly?: boolean }[] = [
     { id: 'home', label: 'Anos', mobileLabel: 'Anos', icon: Layers },
     { id: 'languages', label: 'Idiomas', mobileLabel: 'Idiomas', icon: Languages, desktopOnly: true },
+    { id: 'courses', label: 'Cursos', mobileLabel: 'Cursos', icon: GraduationCap, desktopOnly: true },
     { id: 'search', label: 'Buscar', mobileLabel: 'Buscar', icon: Search },
     { id: 'studio', label: 'Estúdio IA', mobileLabel: 'IA', icon: Sparkles },
     { id: 'quiz', label: 'Simulados', mobileLabel: 'Provas', icon: ClipboardCheck },
@@ -569,7 +576,7 @@ function AppShell() {
           {/* Zone 2: Single-line navigation links */}
           <nav
             aria-label="Navegação principal"
-            className="hidden md:flex items-center gap-4 text-sm font-medium"
+            className="hidden md:flex items-center gap-3 lg:gap-4 text-xs lg:text-sm font-medium"
           >
             {navItems.map((item) => {
               const active = isNavActive(item.id);
@@ -663,6 +670,7 @@ function AppShell() {
             onSelectGrade={navigateToGrade}
             onOpenTopic={openTopic}
             onOpenLanguages={openLanguages}
+            onOpenCourses={openCourses}
           />
         )}
 
@@ -677,6 +685,16 @@ function AppShell() {
               openAiTutor();
             }}
             onProgressChange={(next) => setLanguageProgress(next)}
+          />
+        )}
+
+        {activeTab === 'courses' && (
+          <TechCoursesView
+            onBackHome={() => {
+              setActiveTab('home');
+              window.scrollTo({ top: 0, behavior: 'instant' });
+            }}
+            onAskTutor={() => openAiTutor()}
           />
         )}
 
@@ -788,7 +806,11 @@ function AppShell() {
       </main>
 
       {/* Legal & Editorial Footer (Desktop + Mobile) */}
-      <footer className="border-t border-slate-200 dark:border-slate-800 py-7 mt-12 print:hidden">
+      <footer
+        className={`border-t border-slate-200 dark:border-slate-800 py-7 print:hidden ${
+          activeTab === 'courses' ? 'mt-0' : 'mt-12'
+        }`}
+      >
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4 text-xs text-slate-500 dark:text-slate-400">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <span className="font-medium text-slate-700 dark:text-slate-300">
@@ -825,7 +847,7 @@ function AppShell() {
       {!aiDrawerOpen && (
         <FloatingTutorButton
           onOpen={() => openAiTutor()}
-          liftForLessonBar={activeTab === 'languages'}
+          liftForLessonBar={activeTab === 'languages' || activeTab === 'courses'}
         />
       )}
 

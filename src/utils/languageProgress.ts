@@ -10,6 +10,7 @@ const DEFAULT_STATE: LanguageProgressState = {
   hearts: MAX_HEARTS,
   completedLessonIds: [],
   lessonBestScore: {},
+  gradingMode: 'flexible',
 };
 
 export function getTodayKey(): string {
@@ -38,6 +39,7 @@ export function loadLanguageProgress(): LanguageProgressState {
         parsed.lessonBestScore && typeof parsed.lessonBestScore === 'object'
           ? (parsed.lessonBestScore as Record<string, number>)
           : {},
+      gradingMode: parsed.gradingMode === 'strict' ? 'strict' : 'flexible',
     };
   } catch {
     return { ...DEFAULT_STATE };
@@ -92,7 +94,10 @@ export function speakText(text: string, lang: string, rate = 0.95): void {
   }
 }
 
-export function playFeedbackTone(kind: 'correct' | 'wrong' | 'complete', muted: boolean): void {
+export function playFeedbackTone(
+  kind: 'correct' | 'almost' | 'wrong' | 'complete',
+  muted: boolean,
+): void {
   if (muted || typeof window === 'undefined') return;
   try {
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -117,6 +122,9 @@ export function playFeedbackTone(kind: 'correct' | 'wrong' | 'complete', muted: 
     if (kind === 'correct') {
       beep(587.33, 0, 0.14);
       beep(880, 0.09, 0.22);
+    } else if (kind === 'almost') {
+      beep(440, 0, 0.12, 'sine', 0.07);
+      beep(523.25, 0.1, 0.16, 'sine', 0.06);
     } else if (kind === 'wrong') {
       beep(240, 0, 0.18, 'triangle', 0.09);
       beep(190, 0.12, 0.24, 'triangle', 0.08);

@@ -15,6 +15,13 @@ import type {
   TopicProgressRecord,
 } from '../types/curriculum';
 import type { LanguageCode, LanguageProgressState } from '../types/languages';
+import enBanner from '../assets/images/languages_en_banner_1798487941028.jpg';
+import deBanner from '../assets/images/languages_de_banner_1798487941846.jpg';
+
+const HOME_LANG_BANNERS: Record<LanguageCode, string> = {
+  en: enBanner,
+  de: deBanner,
+};
 
 interface HomeViewProps {
   topics: Topic[];
@@ -23,6 +30,7 @@ interface HomeViewProps {
   onSelectGrade: (gradeId: GradeId, subjectId?: SubjectId) => void;
   onOpenTopic: (topic: Topic, actId?: string) => void;
   onOpenLanguages?: (lang: LanguageCode) => void;
+  onOpenCourses?: () => void;
 }
 
 export function HomeView({
@@ -32,9 +40,11 @@ export function HomeView({
   onSelectGrade,
   onOpenTopic,
   onOpenLanguages,
+  onOpenCourses,
 }: HomeViewProps) {
   const [heroImgError, setHeroImgError] = useState(false);
   const [revImgError, setRevImgError] = useState(false);
+  const [langImgErr, setLangImgErr] = useState<Partial<Record<LanguageCode, boolean>>>({});
 
   const efGrades = GRADES.filter((g) => g.stage === 'ef');
   const emGrades = GRADES.filter((g) => g.stage === 'em');
@@ -344,14 +354,18 @@ export function HomeView({
               const done = track.lessons.filter((l) =>
                 languageProgress?.completedLessonIds.includes(l.id),
               ).length;
+              const exerciseTotal = track.lessons.reduce(
+                (sum, l) => sum + l.steps.filter((s) => s.type !== 'explain').length,
+                0,
+              );
               const pct =
                 track.lessons.length > 0
                   ? Math.round((done / track.lessons.length) * 100)
                   : 0;
               const isEn = track.code === 'en';
               const topGrad = isEn
-                ? 'from-emerald-500 via-teal-500 to-sky-500'
-                : 'from-amber-500 via-orange-500 to-rose-600';
+                ? 'from-emerald-600 via-teal-700 to-sky-800'
+                : 'from-amber-600 via-orange-700 to-stone-800';
               const hoverBorder = isEn
                 ? 'hover:border-emerald-400 dark:hover:border-emerald-600'
                 : 'hover:border-amber-400 dark:hover:border-amber-600';
@@ -367,23 +381,45 @@ export function HomeView({
                   onClick={() => onOpenLanguages(track.code)}
                   className={`group text-left bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 ${hoverBorder} rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md`}
                 >
-                  <div className={`h-2 w-full bg-gradient-to-r ${topGrad}`} />
-                  <div className="p-6 flex-1 flex flex-col justify-between gap-5">
-                    <div className="space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className={`font-mono text-xs font-bold uppercase ${textAccent}`}>
-                          {track.code} · A1 → C1 ({track.lessons.length} lições)
-                        </span>
-                        <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                          Com áudio e exercícios
-                        </span>
+                  <div className={`relative h-40 sm:h-44 w-full bg-gradient-to-br ${topGrad} overflow-hidden`}>
+                    {!langImgErr[track.code] && (
+                      <img
+                        src={HOME_LANG_BANNERS[track.code]}
+                        alt={
+                          isEn
+                            ? 'Ilustração da trilha de Inglês'
+                            : 'Ilustração da trilha de Alemão'
+                        }
+                        referrerPolicy="no-referrer"
+                        onError={() =>
+                          setLangImgErr((prev) => ({ ...prev, [track.code]: true }))
+                        }
+                        className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
+                      />
+                    )}
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/20 to-transparent"
+                    />
+                    <div className="absolute bottom-3 left-5 right-5 flex items-end justify-between gap-2 text-white">
+                      <div>
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-white/85">
+                          {track.code.toUpperCase()} · A1 → C1
+                        </div>
+                        <h3 className="font-display text-2xl font-bold leading-tight">
+                          {track.name}{' '}
+                          <span className="text-base font-normal text-white/75">
+                            · {track.nativeName}
+                          </span>
+                        </h3>
                       </div>
-                      <h3 className="text-2xl font-semibold text-slate-900 dark:text-slate-50">
-                        {track.name}{' '}
-                        <span className="text-base font-normal text-slate-400">
-                          · {track.nativeName}
-                        </span>
-                      </h3>
+                    </div>
+                  </div>
+                  <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-4">
+                    <div className="space-y-2">
+                      <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                        {track.lessons.length} lições · {exerciseTotal} exercícios com áudio
+                      </div>
                       <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
                         {track.tagline}
                       </p>
@@ -411,6 +447,38 @@ export function HomeView({
               );
             })}
           </div>
+        </section>
+      )}
+
+      {/* Cursos Práticos do 0 ao Pro (acesso direto no desktop e celular) */}
+      {onOpenCourses && (
+        <section className="rounded-3xl bg-[#0B0B0D] border border-zinc-800 p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6 relative overflow-hidden">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-16 -top-16 w-64 h-64 rounded-full bg-[#00A3FF]/15 blur-[80px]"
+          />
+          <div className="relative space-y-2 max-w-2xl">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#38BDF8]">
+              <span className="w-2 h-2 rounded-full bg-[#10E589]" />
+              Cursos Práticos · Do 0 ao Pro
+            </div>
+            <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
+              Aprenda passo a passo com guias e exercícios.
+            </h2>
+            <p className="text-sm text-zinc-400 leading-relaxed">
+              8 trilhas interativas do Nível 0 ao Pro: Desenvolvimento de Sistemas, Programação,
+              Pacote Office, IA, Automação, Sites, Design/Canva e Marketing Local — com perguntas e
+              correção inteligente.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenCourses}
+            className="relative inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-[#00A3FF] hover:bg-[#38BDF8] text-[#0B0B0D] font-bold text-sm transition-colors shrink-0 shadow-[0_0_24px_-6px_rgba(0,163,255,0.55)]"
+          >
+            Abrir cursos
+            <ArrowRight className="w-4 h-4" />
+          </button>
         </section>
       )}
 

@@ -19,6 +19,18 @@ const ai = new GoogleGenAI({
   },
 });
 
+// Áudio (transcrição e TTS Gemini 3.5/3.8) exige apiVersion: "v1beta"
+const audioAi = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+  apiVersion: 'v1beta',
+  httpOptions: {
+    timeout: 45_000,
+    headers: { 'User-Agent': 'aistudio-build' },
+  },
+});
+
+type TutorLang = 'pt' | 'en' | 'de';
+
 interface ChatTurn {
   role: 'user' | 'assistant';
   text: string;
@@ -45,6 +57,7 @@ interface TutorRequestBody {
   history?: ChatTurn[];
   topicContext?: TopicContextPayload;
   studentProfile?: StudentProfilePayload;
+  tutorLang?: TutorLang;
 }
 
 function clamp(value: unknown, maxLen: number): string {
@@ -137,14 +150,27 @@ function buildTopicContext(topic?: TopicContextPayload): string {
   return parts.length > 0 ? `Contexto do conteúdo:\n${parts.join('\n')}` : '';
 }
 
+function normalizeTutorLang(raw: unknown): TutorLang {
+  if (raw === 'en' || raw === 'de') return raw;
+  return 'pt';
+}
+
 function buildTutorSystemInstruction(
   studentProfile?: StudentProfilePayload,
   topicContext?: TopicContextPayload,
+  tutorLang: TutorLang = 'pt',
 ): string {
+  const languageDirective =
+    tutorLang === 'en'
+      ? 'Modo de conversação em INGLÊS: responda principalmente em inglês natural, claro e acolhedor, adequado ao nível do aluno. Quando o aluno cometer um erro em inglês, inclua ao final uma dica rápida e gentil em português do Brasil explicando como melhorar.'
+      : tutorLang === 'de'
+        ? 'Modo de conversação em ALEMÃO (Deutsch): responda principalmente em alemão natural, claro e acolhedor, adequado ao nível do aluno. Quando o aluno cometer um erro em alemão (artigos der/die/das, ordem verbal, tremas ä/ö/ü/ß), inclua ao final uma dica rápida e gentil em português do Brasil explicando como melhorar.'
+        : 'Responda sempre em português do Brasil claro, direto, bem estruturado em Markdown leve (títulos curtos, listas e negrito em termos-chave).';
+
   return [
-    'Você é um tutor didático brasileiro especialista na BNCC (6º ano do EF à 3ª série do EM) e no ENEM.',
-    'Responda sempre em português do Brasil claro, direto, bem estruturado em Markdown leve (títulos curtos, listas e negrito em termos-chave).',
-    'Priorize agilidade e clareza pedagógica: vá direto ao ponto sem enrolação, trazendo exemplos concretos e dicas de prova.',
+    'Você é um tutor didático brasileiro especialista na BNCC (6º ano do EF à 3ª série do EM), ENEM, Inglês, Alemão e cursos práticos de tecnologia.',
+    languageDirective,
+    'Priorize agilidade e clareza pedagógica: vá direto ao ponto sem enrolação, trazendo exemplos concretos e fáceis de entender.',
     'Quando o aluno pedir questões de revisão, inclua o gabarito explicado ao final.',
     'Adapte vocabulário e exemplos à idade e série do aluno quando informadas.',
     'Segurança e privacidade: atende menores de idade. Nunca peça dados pessoais sensíveis (CPF, endereço, telefone, senhas, fotos) e recuse com cordialidade conteúdos impróprios, perigosos ou ilegais.',
@@ -342,9 +368,10 @@ async function startServer() {
       return;
     }
 
+    const tutorLang = normalizeTutorLang(body.tutorLang);
     await streamGeminiToSse(req, res, {
       input: buildHistoryPrompt(question, body.history),
-      systemInstruction: buildTutorSystemInstruction(body.studentProfile, body.topicContext),
+      systemInstruction: buildTutorSystemInstruction(body.studentProfile, body.topicContext, tutorLang),
       thinkingLevel: 'minimal',
       timeoutMs: 35_000,
     });
@@ -361,11 +388,12 @@ async function startServer() {
         return;
       }
 
+      const tutorLang = normalizeTutorLang(body.tutorLang);
       const interaction = await withTimeout(
         ai.interactions.create({
           model: FAST_MODEL,
           input: buildHistoryPrompt(question, body.history),
-          system_instruction: buildTutorSystemInstruction(body.studentProfile, body.topicContext),
+          system_instruction: buildTutorSystemInstruction(body.studentProfile, body.topicContext, tutorLang),
           generation_config: {
             thinking_level: 'minimal',
           },
@@ -383,6 +411,398 @@ async function startServer() {
       const mapped = mapGeminiError(
         error,
         'Erro ao consultar o tutor de IA. Tente novamente em instantes.',
+      );
+      res.status(mapped.status).json({ error: mapped.message });
+    }
+  });
+
+  // Helpers de validação para rotas de áudio
+  const audioJsonParser = express.json({ limit: '12mb' });
+  const ALLOWED_AUDIO_MIMES = new Set([
+    'audio/webm',
+    'audio/mp4',
+    'audio/mpeg',
+    'audio/mp3',
+    'audio/wav',
+    'audio/ogg',
+    'audio/x-m4a',
+    'audio/aac',
+  ]);
+  const ALLOWED_VOICES = new Set(['Kore', 'Puck', 'Charon', 'Fenrir', 'Zephyr']);
+
+  function normalizeAudioMime(raw: unknown): string {
+    const clean = typeof raw === 'string' ? raw.split(';')[0].trim().toLowerCase() : '';
+    return ALLOWED_AUDIO_MIMES.has(clean) ? clean : 'audio/webm';
+  }
+
+  function normalizeTtsLanguage(raw: unknown): string {
+    if (raw === 'en' || raw === 'en-US') return 'en-US';
+    if (raw === 'de' || raw === 'de-DE') return 'de-DE';
+    return 'pt-BR';
+  }
+
+  function cleanTextForSpeech(raw: unknown, maxLen = 1400): string {
+    if (typeof raw !== 'string') return '';
+    return raw
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/^#{1,6}\s+/gm, '')
+      .replace(/[*_~]+/g, '')
+      .replace(/^\s*[-*+]\s+/gm, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, maxLen);
+  }
+
+  function validateAudioPayload(body: Record<string, unknown>): {
+    data: string;
+    mimeType: string;
+  } | null {
+    const rawBase64 = typeof body.audioBase64 === 'string' ? body.audioBase64.trim() : '';
+    const cleaned = rawBase64.replace(/^data:[^;]+;base64,/i, '');
+    if (!cleaned || cleaned.length < 100 || cleaned.length > 10_000_000) {
+      return null;
+    }
+    return {
+      data: cleaned,
+      mimeType: normalizeAudioMime(body.mimeType),
+    };
+  }
+
+  // 2.1) Transcrição de áudio (gemini-3.5-transcribe)
+  app.post('/api/tutor/transcribe', audioJsonParser, async (req: Request, res: Response) => {
+    if (!ensureApiKey(res)) return;
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const audio = validateAudioPayload(body);
+      if (!audio) {
+        res.status(400).json({ error: 'Áudio inválido ou muito curto. Grave novamente.' });
+        return;
+      }
+
+      const langCode = normalizeTtsLanguage(body.languageHint);
+      const langLabel =
+        langCode === 'en-US'
+          ? 'English'
+          : langCode === 'de-DE'
+            ? 'German'
+            : 'Brazilian Portuguese';
+
+      const interaction = await withTimeout(
+        audioAi.interactions.create({
+          model: 'gemini-3.5-transcribe',
+          input: [
+            {
+              type: 'audio',
+              data: audio.data,
+              mime_type: audio.mimeType,
+            },
+            {
+              type: 'text',
+              text: `Transcribe this spoken audio accurately in its original language (expected language hint: ${langLabel}). Return only the exact transcribed speech with proper punctuation, no extra commentary.`,
+            },
+          ],
+          store: false,
+        }),
+        25_000,
+        'audio-transcribe',
+      );
+
+      const text = (interaction.output_text || '').trim();
+      if (!text) {
+        res.status(422).json({ error: 'Não consegui ouvir nenhuma fala clara no áudio. Tente falar mais perto do microfone.' });
+        return;
+      }
+      res.json({ text });
+    } catch (error) {
+      const mapped = mapGeminiError(
+        error,
+        'Erro ao transcrever o áudio. Tente novamente em instantes.',
+      );
+      res.status(mapped.status).json({ error: mapped.message });
+    }
+  });
+
+  // 2.2) TTS humanizado em unary WAV (ótimo para frases curtas com cache instantâneo)
+  app.post('/api/tutor/tts', async (req: Request, res: Response) => {
+    if (!ensureApiKey(res)) return;
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const text = cleanTextForSpeech(body.text, 900);
+      if (!text) {
+        res.status(400).json({ error: 'Texto vazio para gerar voz.' });
+        return;
+      }
+      const language = normalizeTtsLanguage(body.language);
+      const voice = typeof body.voice === 'string' && ALLOWED_VOICES.has(body.voice) ? body.voice : 'Kore';
+      const style = clamp(
+        body.style ||
+          (language === 'pt-BR'
+            ? 'Voz brasileira jovem, acolhedora, natural e expressiva, como uma professora particular gentil conversando sem pressa.'
+            : language === 'de-DE'
+              ? 'Warm, natural, native German tutor speaking clearly with authentic pronunciation.'
+              : 'Warm, natural, friendly English tutor speaking clearly with authentic pronunciation.'),
+        240,
+      );
+
+      const interaction = await withTimeout(
+        audioAi.interactions.create({
+          model: 'gemini-3.8-flash-lite-tts',
+          input: [
+            {
+              type: 'text',
+              text,
+              annotations: [
+                {
+                  type: 'speech_metadata',
+                  style,
+                },
+              ],
+            },
+          ],
+          response_format: { type: 'audio' },
+          generation_config: {
+            speech_config: [
+              {
+                language,
+                voice,
+              },
+            ],
+          },
+          store: false,
+        }),
+        25_000,
+        'tts-unary',
+      );
+
+      const audio = interaction.output_audio;
+      if (!audio?.data) {
+        throw new Error('Modelo de voz não retornou áudio.');
+      }
+
+      res.json({
+        audioBase64: audio.data,
+        mimeType: 'audio/wav',
+      });
+    } catch (error) {
+      const mapped = mapGeminiError(
+        error,
+        'Não foi possível gerar o áudio humanizado agora.',
+      );
+      res.status(mapped.status).json({ error: mapped.message });
+    }
+  });
+
+  // 2.3) TTS humanizado em STREAMING SSE (PCM L16 24kHz — começa a falar com mínimo lag!)
+  app.post('/api/tutor/tts-stream', async (req: Request, res: Response) => {
+    if (!ensureApiKey(res)) return;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const text = cleanTextForSpeech(body.text, 1400);
+    if (!text) {
+      res.status(400).json({ error: 'Texto vazio para gerar voz.' });
+      return;
+    }
+
+    const language = normalizeTtsLanguage(body.language);
+    const voice = typeof body.voice === 'string' && ALLOWED_VOICES.has(body.voice) ? body.voice : 'Kore';
+    const style = clamp(
+      body.style ||
+        (language === 'pt-BR'
+          ? 'Warm, natural, friendly Brazilian Portuguese tutor speaking smoothly and conversationally.'
+          : language === 'de-DE'
+            ? 'Warm, natural, friendly German tutor speaking clearly and conversationally.'
+            : 'Warm, natural, friendly English tutor speaking clearly and conversationally.'),
+      240,
+    );
+
+    initSse(res);
+    let closed = false;
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        closed = true;
+      }
+    });
+
+    try {
+      const stream = await withTimeout(
+        audioAi.interactions.create({
+          model: 'gemini-3.8-flash-lite-tts',
+          input: [
+            {
+              type: 'text',
+              text,
+              annotations: [
+                {
+                  type: 'speech_metadata',
+                  style,
+                },
+              ],
+            },
+          ],
+          response_format: { type: 'audio' },
+          generation_config: {
+            speech_config: [
+              {
+                language,
+                voice,
+              },
+            ],
+          },
+          stream: true,
+          store: false,
+        }),
+        20_000,
+        'tts-stream-open',
+      );
+
+      let sentAny = false;
+      for await (const event of stream) {
+        if (closed || res.writableEnded) break;
+        if ((event as { event_type?: string }).event_type === 'error') {
+          const errPayload = (event as { error?: { message?: string } }).error;
+          throw new Error(errPayload?.message || 'Erro durante geração de voz.');
+        }
+        if (event.event_type === 'step.delta' && event.delta.type === 'audio' && event.delta.data) {
+          sentAny = true;
+          writeSse(res, { audioChunk: event.delta.data });
+        }
+      }
+
+      if (!closed && !res.writableEnded) {
+        if (!sentAny) {
+          writeSse(res, { error: 'Não foi possível sintetizar o áudio agora.' });
+        } else {
+          writeSse(res, { done: true });
+        }
+        res.end();
+      }
+    } catch (error) {
+      if (!closed && !res.writableEnded) {
+        const mapped = mapGeminiError(error, 'Erro ao transmitir áudio humanizado.');
+        writeSse(res, { error: mapped.message });
+        res.end();
+      }
+    }
+  });
+
+  // 2.4) Conversa por voz multimodal + avaliação real de pronúncia (ouve o áudio direto!)
+  app.post('/api/tutor/voice-coach', audioJsonParser, async (req: Request, res: Response) => {
+    if (!ensureApiKey(res)) return;
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const audio = validateAudioPayload(body);
+      if (!audio) {
+        res.status(400).json({ error: 'Áudio inválido ou muito curto. Grave novamente.' });
+        return;
+      }
+
+      const targetLang = normalizeTutorLang(body.targetLang);
+      const expectedPhrase = clamp(body.expectedPhrase, 300);
+      const lessonContext = clamp(body.lessonContext, 600);
+      const studentProfile = body.studentProfile as StudentProfilePayload | undefined;
+      const rawHistory = Array.isArray(body.history) ? (body.history as ChatTurn[]) : [];
+      const historySnippet = rawHistory
+        .slice(-6)
+        .filter((m) => (m?.role === 'user' || m?.role === 'assistant') && typeof m?.text === 'string')
+        .map((m) => `${m.role === 'user' ? 'Aluno' : 'Tutor'}: ${clamp(m.text, 500)}`)
+        .join('\n');
+
+      const langName =
+        targetLang === 'en' ? 'Inglês' : targetLang === 'de' ? 'Alemão' : 'Português do Brasil';
+
+      const promptParts = [
+        expectedPhrase
+          ? `O aluno gravou um áudio tentando pronunciar exatamente esta frase em ${langName}: "${expectedPhrase}".`
+          : `O aluno enviou uma mensagem de voz para conversar em ${langName}.`,
+        'OUÇA O ÁUDIO COM ATENÇÃO (não invente o que não ouviu).',
+        lessonContext ? `Contexto da lição: ${lessonContext}` : '',
+        historySnippet ? `Histórico recente da conversa:\n${historySnippet}` : '',
+        'Retorne EXCLUSIVAMENTE um JSON válido com estas chaves:',
+        '{',
+        '  "transcript": "exatamente o que o aluno falou no áudio",',
+        '  "reply": "resposta natural e curta (2 a 4 frases) para continuar a conversa no idioma alvo (ou incentivar/exemplificar se for treino de frase)",',
+        '  "pronunciationScore": 0 a 100 (inteiro avaliando clareza, entonação e pronúncia; use null se não der para ouvir fala),',
+        '  "pronunciationFeedback": "feedback acolhedor em português do Brasil sobre a pronúncia ouvida (ex: como melhorar sons específicos como th, r, ch, ü, ö, ä, sílaba tônica)",',
+        '  "grammarTip": "dica curta em português do Brasil se houver erro de gramática/vocabulário, ou string vazia se estiver ótimo",',
+        '  "correctedPhrase": "forma mais natural/correta da frase dita pelo aluno no idioma alvo, ou string vazia se já estiver perfeita"',
+        '}',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const systemInstruction = [
+        'Você é um professor particular acolhedor e especialista em pronúncia de Inglês, Alemão e Português do Brasil.',
+        'Seja honesto, porém encorajador: avalie a pronúncia real ouvida no áudio de forma prática, dando dicas fonéticas fáceis para brasileiros (ex: som do TH, R americano, CH alemão, tremas ä/ö/ü).',
+        'Mantenha "reply" curto, conversacional e pronto para ser lido em voz alta sem emojis e sem markdown.',
+        'Segurança: atende menores de idade. Nunca peça dados pessoais sensíveis.',
+        buildStudentContext(studentProfile),
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+      const interaction = await withTimeout(
+        ai.interactions.create({
+          model: FAST_MODEL,
+          input: [
+            {
+              type: 'audio',
+              data: audio.data,
+              mime_type: audio.mimeType,
+            },
+            {
+              type: 'text',
+              text: promptParts,
+            },
+          ],
+          system_instruction: systemInstruction,
+          generation_config: {
+            thinking_level: 'minimal',
+          },
+          response_format: {
+            type: 'json_object',
+          },
+          store: false,
+        }),
+        30_000,
+        'voice-coach',
+      );
+
+      const rawJson = extractJsonText(interaction.output_text);
+      let parsed: Record<string, unknown> = {};
+      try {
+        parsed = JSON.parse(rawJson) as Record<string, unknown>;
+      } catch {
+        parsed = {
+          transcript: '',
+          reply: (interaction.output_text || '').trim() || 'Ouvi seu áudio! Pode repetir mais devagar para eu avaliar melhor?',
+          pronunciationScore: null,
+          pronunciationFeedback: 'Não consegui analisar os detalhes fonéticos agora. Tente falar novamente mais perto do microfone.',
+          grammarTip: '',
+          correctedPhrase: '',
+        };
+      }
+
+      const rawScore = parsed.pronunciationScore;
+      const score =
+        typeof rawScore === 'number' && Number.isFinite(rawScore)
+          ? Math.max(0, Math.min(100, Math.round(rawScore)))
+          : null;
+
+      res.json({
+        transcript: clamp(parsed.transcript, 1000),
+        reply: clamp(parsed.reply, 1200) || 'Ótima tentativa! Vamos praticar mais uma vez.',
+        pronunciationScore: score,
+        pronunciationFeedback: clamp(parsed.pronunciationFeedback, 600),
+        grammarTip: clamp(parsed.grammarTip, 500),
+        correctedPhrase: clamp(parsed.correctedPhrase, 400),
+        replyLang: targetLang,
+      });
+    } catch (error) {
+      const mapped = mapGeminiError(
+        error,
+        'Não foi possível analisar sua voz agora. Tente novamente em instantes.',
       );
       res.status(mapped.status).json({ error: mapped.message });
     }
