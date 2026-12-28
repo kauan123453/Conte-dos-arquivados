@@ -1,0 +1,6 @@
+{
+  "name": "Acervo BNCC",
+  "description": "Arquivo completo e aprofundado dos conteúdos didáticos da BNCC do 6º ano do Ensino Fundamental à 3ª série do Ensino Médio, com explicações estruturadas por etapas e atos, anotações pessoais e progresso sincronizado.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

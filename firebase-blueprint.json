@@ -1,0 +1,266 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Minimal non-PII user profile document for syncing personal preferences across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Student display name."
+        },
+        "preferredGradeId": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Last selected school year identifier."
+        },
+        "age": {
+          "type": "integer",
+          "description": "Student age (optional, 5 to 120)."
+        },
+        "schoolName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Optional school or institution name."
+        },
+        "studyGoal": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Optional study goal (e.g. ENEM, vestibular, revisão escolar)."
+        },
+        "termsVersion": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Accepted Terms of Use and Privacy Policy version."
+        },
+        "termsAcceptedAt": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "ISO timestamp when the user accepted Terms and Privacy Policy."
+        },
+        "guardianConsent": {
+          "type": "boolean",
+          "description": "Confirmation of parent or legal guardian consent for minors (LGPD Art. 14)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": ["ownerId", "displayName", "createdAt", "updatedAt"]
+    },
+    "TopicProgress": {
+      "title": "TopicProgress",
+      "description": "Study progress, favorites, checked acts, and personal study notes for a built-in BNCC topic.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the record owner."
+        },
+        "topicId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifier of the built-in BNCC topic."
+        },
+        "gradeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Grade level identifier."
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Subject identifier."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["nao_iniciado", "em_estudo", "revisando", "concluido"],
+          "description": "Current study status."
+        },
+        "isFavorite": {
+          "type": "boolean",
+          "description": "Whether the student bookmarked this topic."
+        },
+        "completedActs": {
+          "type": "array",
+          "description": "List of completed act IDs inside the topic (max 30)."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 12000,
+          "description": "Personal study notes and summaries."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": ["ownerId", "topicId", "gradeId", "subjectId", "status", "isFavorite", "completedActs", "note", "createdAt", "updatedAt"]
+    },
+    "CustomTopic": {
+      "title": "CustomTopic",
+      "description": "User-archived custom study topic with structured acts or sections.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the topic owner."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140,
+          "description": "Title of the archived study topic."
+        },
+        "gradeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Grade level identifier."
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Subject identifier."
+        },
+        "bnccCode": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Optional BNCC competency/skill code."
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Overview summary of the custom study entry."
+        },
+        "acts": {
+          "type": "array",
+          "description": "Structured acts or stages within the custom topic (max 20)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["nao_iniciado", "em_estudo", "revisando", "concluido"],
+          "description": "Current study status."
+        },
+        "isFavorite": {
+          "type": "boolean",
+          "description": "Bookmark flag."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 12000,
+          "description": "Additional personal notes."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of update."
+        }
+      },
+      "required": ["ownerId", "title", "gradeId", "subjectId", "bnccCode", "summary", "acts", "status", "isFavorite", "note", "createdAt", "updatedAt"]
+    },
+    "TutorChat": {
+      "title": "TutorChat",
+      "description": "Saved AI Tutor conversation thread synced to the user's cloud account.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the conversation owner."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Short conversation title derived from the first question or renamed by the user."
+        },
+        "topicId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Optional related BNCC topic identifier."
+        },
+        "topicTitle": {
+          "type": "string",
+          "maxLength": 140,
+          "description": "Optional related BNCC topic title."
+        },
+        "messages": {
+          "type": "array",
+          "description": "Ordered user and assistant messages inside this thread (max 60)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of thread creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest message or rename."
+        }
+      },
+      "required": ["ownerId", "title", "messages", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated minimal profile metadata without PII."
+    },
+    "/users/{userId}/topicProgress/{topicId}": {
+      "schema": { "$ref": "#/entities/TopicProgress" },
+      "description": "Owner-isolated study progress, favorites, completed acts, and personal notes."
+    },
+    "/users/{userId}/customTopics/{customTopicId}": {
+      "schema": { "$ref": "#/entities/CustomTopic" },
+      "description": "Owner-isolated custom archived study topics."
+    },
+    "/users/{userId}/tutorChats/{chatId}": {
+      "schema": { "$ref": "#/entities/TutorChat" },
+      "description": "Owner-isolated saved AI Tutor conversation threads."
+    }
+  }
+}
