@@ -1,14 +1,55 @@
 import 'dotenv/config';
 import express, { type Request, type Response } from 'express';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
+import { getApp, getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT || 3000);
 const isProd = process.env.NODE_ENV === 'production';
+
+// Firebase Admin apenas com projectId: verifyIdToken() não exige IAM e funciona em qualquer ambiente
+function loadFirebaseProjectId(): string {
+  try {
+    const cfgPath = path.join(__dirname, 'firebase-applet-config.json');
+    const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as { projectId?: string };
+    const id = typeof raw.projectId === 'string' ? raw.projectId.trim() : '';
+    if (!id || id === 'remixed-project-id') return '';
+    return id;
+  } catch {
+    return '';
+  }
+}
+
+const FIREBASE_PROJECT_ID = loadFirebaseProjectId();
+const adminApp = FIREBASE_PROJECT_ID
+  ? (getApps().length ? getApp() : initializeApp({ projectId: FIREBASE_PROJECT_ID }))
+  : null;
+
+const PRIVATE_COURSE_OWNER_EMAILS = new Set(
+  (process.env.PRIVATE_COURSE_OWNER_EMAIL || 'limaguerrak@gmail.com')
+    .split(',')
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean),
+);
+
+function loadPrivateCourses(): unknown[] {
+  try {
+    const filePath = path.join(__dirname, 'private', 'courses.json');
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (err) {
+    console.error('Erro ao carregar cursos privados:', err instanceof Error ? err.message : String(err));
+    return [];
+  }
+}
+
+const PRIVATE_COURSES = loadPrivateCourses();
 
 // Timeout explícito evita requisições travadas por minutos caso a rede ou upstream oscile
 const ai = new GoogleGenAI({
@@ -356,6 +397,43 @@ async function startServer() {
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ ok: true });
+  });
+
+  // Cursos privados (servidos apenas para o proprietário com token Firebase verificado)
+  app.get('/api/courses/private', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!adminApp) {
+      res.status(503).json({ error: 'Autenticação do servidor indisponível.' });
+      return;
+    }
+
+    const authHeader = String(req.headers.authorization || '');
+    if (!authHeader.startsWith('Bearer ')) {
+      res.status(401).json({ error: 'Autenticação necessária.' });
+      return;
+    }
+
+    const idToken = authHeader.slice('Bearer '.length).trim();
+    if (!idToken) {
+      res.status(401).json({ error: 'Token ausente.' });
+      return;
+    }
+
+    try {
+      const decoded = await getAuth(adminApp).verifyIdToken(idToken);
+      const email = typeof decoded.email === 'string' ? decoded.email.trim().toLowerCase() : '';
+      if (!email || !PRIVATE_COURSE_OWNER_EMAILS.has(email)) {
+        res.status(403).json({ error: 'Acesso restrito ao proprietário.' });
+        return;
+      }
+      if (!decoded.email_verified) {
+        res.status(403).json({ error: 'Confirme seu e-mail (ou entre com Google) para acessar cursos privados.' });
+        return;
+      }
+      res.json({ courses: PRIVATE_COURSES });
+    } catch {
+      res.status(401).json({ error: 'Sessão inválida ou expirada.' });
+    }
   });
 
   // 1) Tutor rápido em STREAMING (SSE) — começa a exibir em ~1-2 segundos

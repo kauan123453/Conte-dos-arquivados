@@ -466,8 +466,8 @@ export function HomeView({
               Aprenda passo a passo com guias e exercícios.
             </h2>
             <p className="text-sm text-zinc-400 leading-relaxed">
-              8 trilhas interativas do Nível 0 ao Pro: Desenvolvimento de Sistemas, Programação,
-              Pacote Office, IA, Automação, Sites, Design/Canva e Marketing Local — com perguntas e
+              7 trilhas interativas do Nível 0 ao Pro: Desenvolvimento de Sistemas, Programação,
+              Pacote Office, IA, Automação, Design/Canva e Marketing Local — com perguntas e
               correção inteligente.
             </p>
           </div>

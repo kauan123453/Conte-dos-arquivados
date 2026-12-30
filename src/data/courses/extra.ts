@@ -424,64 +424,6 @@ export const TECH_EXTRA_STEPS_BY_LESSON: Record<string, TechStep[]> = {
     },
   ],
 
-  // ===== Criação de Sites com IA e No-Code =====
-  'cs-l1': [
-    {
-      id: 'cs-l1-xg0',
-      type: 'guide',
-      badge: 'Explicando do zero',
-      title: 'Pense no seu site como uma loja na rua mais movimentada',
-      summary:
-        'A vitrine (Hero) diz rápido o que você vende. Dentro da loja (Serviços) o cliente entende as opções. O caixa (Contato/WhatsApp) fecha a conversa sem fila!',
-      walkthrough: [
-        { title: '1. Vitrine clara', detail: 'Em 3 segundos a pessoa precisa saber o que você oferece.' },
-        { title: '2. Prateleiras organizadas', detail: 'Poucos blocos, bem espaçados e fáceis de ler no celular.' },
-        { title: '3. Porta aberta para falar com você', detail: 'Um botão claro e visível para WhatsApp ou formulário.' },
-      ],
-      tip: 'Se você precisa explicar seu site para alguém entender o que vende, simplifique o título!',
-    },
-  ],
-  'cs-l2': [
-    {
-      id: 'cs-l2-xq1',
-      type: 'choice',
-      prompt: 'O que significa "site responsivo"?',
-      options: [
-        'Um site que se adapta automaticamente ao celular, tablet e computador sem cortar nada',
-        'Um site que só abre em notebooks caros',
-        'Um site sem texto',
-        'Um site que muda de assunto toda hora',
-      ],
-      correctIndex: 0,
-      explanation: 'Responsividade garante leitura confortável e botões fáceis de tocar em qualquer tamanho de tela.',
-    },
-  ],
-  'cs-l3': [
-    {
-      id: 'cs-l3-xq1',
-      type: 'choice',
-      prompt: 'Qual arquivo ajuda o Google a descobrir rapidamente todas as páginas do seu site?',
-      options: ['sitemap.xml', 'musica.mp3', 'foto.png', 'senha.txt'],
-      correctIndex: 0,
-      explanation: 'O sitemap.xml funciona como um mapa do seu site entregue ao Google Search Console.',
-    },
-  ],
-  'cs-l4': [
-    {
-      id: 'cs-l4-xq1',
-      type: 'choice',
-      prompt: 'Qual é a diferença entre "domínio" e "hospedagem"?',
-      options: [
-        'Domínio é o endereço (ex.: suaempresa.com.br); hospedagem é a casa onde os arquivos do site ficam no ar',
-        'Os dois são a mesma coisa',
-        'Hospedagem é a cor dos botões',
-        'Domínio é o tamanho da fonte',
-      ],
-      correctIndex: 0,
-      explanation: 'Domínio aponta o caminho; a hospedagem (Render, Cloud Run etc.) mantém o site ligado 24h.',
-    },
-  ],
-
   // ===== Design Digital & Canva =====
   'dg-l1': [
     {

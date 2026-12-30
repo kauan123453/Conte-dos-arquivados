@@ -1,0 +1,309 @@
+[
+  {
+    "id": "criacao-sites-ia-nocode",
+    "isPrivate": true,
+    "category": "Negócios & Digital",
+    "title": "Criação de Sites com IA e No-Code",
+    "shortTitle": "Sites com IA",
+    "tagline": "Planeje, monte, otimize para Google e publique sites profissionais e rápidos usando IA e ferramentas visuais.",
+    "accent": "blue",
+    "iconKey": "globe",
+    "lessons": [
+      {
+        "id": "cs-l1",
+        "level": "Nível 0",
+        "order": 1,
+        "title": "Estrutura de um Site Que Converte",
+        "subtitle": "Antes de abrir qualquer editor, organize as seções que guiam o visitante.",
+        "estimatedMinutes": 6,
+        "xpReward": 45,
+        "steps": [
+          {
+            "id": "cs-l1-xg0",
+            "type": "guide",
+            "badge": "Explicando do zero",
+            "title": "Pense no seu site como uma loja na rua mais movimentada",
+            "summary": "A vitrine (Hero) diz rápido o que você vende. Dentro da loja (Serviços) o cliente entende as opções. O caixa (Contato/WhatsApp) fecha a conversa sem fila!",
+            "walkthrough": [
+              {
+                "title": "1. Vitrine clara",
+                "detail": "Em 3 segundos a pessoa precisa saber o que você oferece."
+              },
+              {
+                "title": "2. Prateleiras organizadas",
+                "detail": "Poucos blocos, bem espaçados e fáceis de ler no celular."
+              },
+              {
+                "title": "3. Porta aberta para falar com você",
+                "detail": "Um botão claro e visível para WhatsApp ou formulário."
+              }
+            ],
+            "tip": "Se você precisa explicar seu site para alguém entender o que vende, simplifique o título!"
+          },
+          {
+            "id": "cs-l1-g1",
+            "type": "guide",
+            "badge": "Passo a passo · Planejamento",
+            "title": "As 5 seções essenciais de uma página profissional",
+            "summary": "Um site bonito que não deixa claro o que você faz nem como entrar em contato perde clientes em 5 segundos.",
+            "walkthrough": [
+              {
+                "title": "1. Dobra inicial (Hero)",
+                "detail": "Título claro do benefício + subtítulo curto + 1 botão principal de ação (CTA)."
+              },
+              {
+                "title": "2. Prova de valor / Serviços",
+                "detail": "Mostre de forma escaneável o que você entrega (3 a 6 cards objetivos)."
+              },
+              {
+                "title": "3. Prova social",
+                "detail": "Depoimentos reais, portfólio ou números que comprovem confiança."
+              },
+              {
+                "title": "4. Perguntas frequentes (FAQ)",
+                "detail": "Tire as objeções mais comuns (preço, prazo, garantia, atendimento)."
+              },
+              {
+                "title": "5. Contato fácil",
+                "detail": "Botão de WhatsApp, formulário curto e rodapé organizado."
+              }
+            ],
+            "tip": "Defina UM objetivo principal por página (ex.: agendar orçamento no WhatsApp)."
+          },
+          {
+            "id": "cs-l1-order",
+            "type": "order",
+            "prompt": "Ordene as seções de uma landing page do topo até o rodapé:",
+            "items": [
+              "Chamada final e formulário/WhatsApp",
+              "Hero com título claro e botão principal",
+              "Depoimentos e resultados (prova social)",
+              "Lista clara de serviços ou benefícios"
+            ],
+            "correctOrder": [
+              "Hero com título claro e botão principal",
+              "Lista clara de serviços ou benefícios",
+              "Depoimentos e resultados (prova social)",
+              "Chamada final e formulário/WhatsApp"
+            ],
+            "explanation": "Primeiro capturamos atenção (Hero), mostramos o valor, geramos confiança com provas e encerramos com a conversão."
+          },
+          {
+            "id": "cs-l1-c1",
+            "type": "choice",
+            "prompt": "O que significa a sigla CTA em criação de sites?",
+            "options": [
+              "Call to Action (Chamada para Ação, como \"Solicitar orçamento\")",
+              "Cópia Total do Arquivo",
+              "Cor da Tela Atual",
+              "Cadastro Temporário Aberto"
+            ],
+            "correctIndex": 0,
+            "explanation": "CTA é o botão ou link principal que orienta o próximo passo do visitante."
+          }
+        ]
+      },
+      {
+        "id": "cs-l2",
+        "level": "Iniciante",
+        "order": 2,
+        "title": "Montagem Visual & Responsividade Mobile",
+        "subtitle": "Deixe seu site leve e fácil de usar tanto no celular quanto no computador.",
+        "estimatedMinutes": 7,
+        "xpReward": 50,
+        "steps": [
+          {
+            "id": "cs-l2-g1",
+            "type": "guide",
+            "badge": "Passo a passo · Mobile First",
+            "title": "Mais de 70% dos acessos locais vêm do celular",
+            "summary": "Ao montar páginas com IA ou construtores No-Code, revise sempre a visualização mobile antes de publicar.",
+            "walkthrough": [
+              {
+                "title": "1. Tamanho legível e áreas de toque",
+                "detail": "Use fontes de pelo menos 16px no corpo e botões confortáveis para clicar com o polegar."
+              },
+              {
+                "title": "2. Imagens otimizadas",
+                "detail": "Prefira formato WebP ou JPG leve para o site abrir rápido no 4G."
+              },
+              {
+                "title": "3. Contraste forte",
+                "detail": "Evite cinza claro sobre fundo branco ou texto sobre foto sem camada escura por trás."
+              }
+            ],
+            "tip": "Use sempre o mesmo par de fontes e paleta enxuta para transmitir profissionalismo imediato."
+          },
+          {
+            "id": "cs-l2-c1",
+            "type": "choice",
+            "prompt": "Por que otimizar o peso das imagens antes de publicar um site?",
+            "options": [
+              "Para o site carregar rápido no celular e melhorar a posição no Google",
+              "Para deixar as letras maiores",
+              "Para mudar o nome do domínio",
+              "Para remover o botão de voltar"
+            ],
+            "correctIndex": 0,
+            "explanation": "Sites lentos fazem visitantes desistirem antes mesmo de ler a oferta e prejudicam o SEO."
+          },
+          {
+            "id": "cs-l2-xq1",
+            "type": "choice",
+            "prompt": "O que significa \"site responsivo\"?",
+            "options": [
+              "Um site que se adapta automaticamente ao celular, tablet e computador sem cortar nada",
+              "Um site que só abre em notebooks caros",
+              "Um site sem texto",
+              "Um site que muda de assunto toda hora"
+            ],
+            "correctIndex": 0,
+            "explanation": "Responsividade garante leitura confortável e botões fáceis de tocar em qualquer tamanho de tela."
+          }
+        ]
+      },
+      {
+        "id": "cs-l3",
+        "level": "Intermediário",
+        "order": 3,
+        "title": "Textos, SEO Básico & Aceleração com IA",
+        "subtitle": "Configure título, descrição e palavras-chave para aparecer nas buscas.",
+        "estimatedMinutes": 7,
+        "xpReward": 55,
+        "steps": [
+          {
+            "id": "cs-l3-g1",
+            "type": "guide",
+            "badge": "Passo a passo · SEO",
+            "title": "Os 4 ajustes de SEO que todo site precisa ter",
+            "summary": "SEO (Search Engine Optimization) ajuda o Google a entender sobre o que é sua página e mostrá-la para quem procura.",
+            "walkthrough": [
+              {
+                "title": "1. Title Tag clara (até ~60 caracteres)",
+                "detail": "Ex.: \"Clínica Sorriso | Dentista no Centro de Campinas\"."
+              },
+              {
+                "title": "2. Meta Description persuasiva (até ~155 caracteres)",
+                "detail": "Explique o que a pessoa encontra e incentive o clique."
+              },
+              {
+                "title": "3. Um único H1 com a palavra-chave",
+                "detail": "Alinhe o título principal com o que seu cliente digita no Google."
+              },
+              {
+                "title": "4. Sitemap.xml e Search Console",
+                "detail": "Envie o endereço do site no Google Search Console para acelerar a indexação."
+              }
+            ],
+            "tip": "Use a IA para gerar rascunhos de títulos e meta descriptions, mas revise sempre para soar natural e real."
+          },
+          {
+            "id": "cs-l3-f1",
+            "type": "fill",
+            "prompt": "Complete o nome da ferramenta gratuita do Google para enviar o sitemap e acompanhar cliques:",
+            "sentenceBefore": "Google",
+            "sentenceAfter": "Console.",
+            "hint": "Relacionado a busca (search).",
+            "options": [
+              "Drive",
+              "Search",
+              "Sheets",
+              "Meet"
+            ],
+            "correctIndex": 1,
+            "explanation": "O Google Search Console permite verificar a propriedade do site, enviar o sitemap.xml e monitorar palavras-chave."
+          },
+          {
+            "id": "cs-l3-xq1",
+            "type": "choice",
+            "prompt": "Qual arquivo ajuda o Google a descobrir rapidamente todas as páginas do seu site?",
+            "options": [
+              "sitemap.xml",
+              "musica.mp3",
+              "foto.png",
+              "senha.txt"
+            ],
+            "correctIndex": 0,
+            "explanation": "O sitemap.xml funciona como um mapa do seu site entregue ao Google Search Console."
+          }
+        ]
+      },
+      {
+        "id": "cs-l4",
+        "level": "Pro",
+        "order": 4,
+        "title": "Domínio Próprio, SSL & Publicação Profissional",
+        "subtitle": "Conecte seu .com.br, garanta cadeado HTTPS e teste tudo após subir.",
+        "estimatedMinutes": 7,
+        "xpReward": 65,
+        "steps": [
+          {
+            "id": "cs-l4-g1",
+            "type": "guide",
+            "badge": "Passo a passo · Publicação",
+            "title": "Checklist de lançamento sem dor de cabeça",
+            "summary": "Publicar o site é só metade do caminho: valide domínio, HTTPS, links e experiência real.",
+            "walkthrough": [
+              {
+                "title": "1. Registre um domínio simples (.com.br)",
+                "detail": "Curto, fácil de pronunciar e sem hífens desnecessários (ex.: registro.br)."
+              },
+              {
+                "title": "2. Aponte DNS e ative HTTPS (SSL)",
+                "detail": "Adicione o domínio na hospedagem (Render, Vercel, etc.) e confirme o cadeado de segurança."
+              },
+              {
+                "title": "3. Teste formulários e links no celular",
+                "detail": "Clique em cada botão, link de WhatsApp e menu como se fosse um cliente real."
+              },
+              {
+                "title": "4. Configure redirecionamento www ↔ raiz",
+                "detail": "Evita conteúdo duplicado e garante que qualquer variação funcione."
+              }
+            ],
+            "tip": "Após trocar o domínio, lembre de atualizar os domínios autorizados de login (ex.: Firebase Auth) e o Search Console."
+          },
+          {
+            "id": "cs-l4-c1",
+            "type": "choice",
+            "prompt": "O que garante o \"cadeado\" de segurança (HTTPS) no endereço do site?",
+            "options": [
+              "Certificado SSL/TLS configurado no servidor ou hospedagem",
+              "Deixar o fundo da página escuro",
+              "Adicionar mais imagens na home",
+              "Desativar o menu móvel"
+            ],
+            "correctIndex": 0,
+            "explanation": "O certificado SSL/TLS criptografa a comunicação entre o navegador do visitante e o servidor."
+          },
+          {
+            "id": "cs-l4-t1",
+            "type": "type",
+            "prompt": "Qual protocolo seguro aparece no início do endereço de sites com certificado SSL?",
+            "scenario": "4 ou 5 letras.",
+            "acceptedAnswers": [
+              "https",
+              "https://"
+            ],
+            "displayAnswer": "https://",
+            "hint": "Igual a http, mas com uma letra de segurança no final.",
+            "explanation": "HTTPS (HyperText Transfer Protocol Secure) é obrigatório para confiança, segurança e bom ranqueamento no Google."
+          },
+          {
+            "id": "cs-l4-xq1",
+            "type": "choice",
+            "prompt": "Qual é a diferença entre \"domínio\" e \"hospedagem\"?",
+            "options": [
+              "Domínio é o endereço (ex.: suaempresa.com.br); hospedagem é a casa onde os arquivos do site ficam no ar",
+              "Os dois são a mesma coisa",
+              "Hospedagem é a cor dos botões",
+              "Domínio é o tamanho da fonte"
+            ],
+            "correctIndex": 0,
+            "explanation": "Domínio aponta o caminho; a hospedagem (Render, Cloud Run etc.) mantém o site ligado 24h."
+          }
+        ]
+      }
+    ]
+  }
+]

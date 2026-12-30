@@ -17,6 +17,7 @@ import {
   Layers,
   Lightbulb,
   ListChecks,
+  Lock,
   MapPin,
   MessageCircle,
   Palette,
@@ -32,6 +33,7 @@ import {
   XCircle,
   Zap,
 } from 'lucide-react';
+import type { User } from 'firebase/auth';
 import { sharedTtsPlayer } from '../utils/voiceClient';
 import { TECH_COURSES, TECH_COURSE_CATEGORIES } from '../data/courses';
 import type { GradingMode } from '../types/languages';
@@ -202,12 +204,14 @@ function DiffTokens({
 }
 
 interface TechCoursesViewProps {
+  user?: User | null;
   onBackHome?: () => void;
   onAskTutor?: () => void;
 }
 
-export function TechCoursesView({ onBackHome, onAskTutor }: TechCoursesViewProps) {
+export function TechCoursesView({ user = null, onBackHome, onAskTutor }: TechCoursesViewProps) {
   const [selectedCategory, setSelectedCategory] = useState<'Todos' | TechCourseCategory>('Todos');
+  const [privateCourses, setPrivateCourses] = useState<TechCourse[]>([]);
   const [progress, setProgress] = useState<TechProgressState>(() => loadTechProgress());
   const progressRef = useRef<TechProgressState>(progress);
   progressRef.current = progress;
@@ -289,19 +293,64 @@ export function TechCoursesView({ onBackHome, onAskTutor }: TechCoursesViewProps
     return currentStep.items.map((label, idx) => ({ id: `${currentStep.id}-o-${idx}`, label }));
   }, [currentStep]);
 
+  useEffect(() => {
+    let cancelled = false;
+    if (!user) {
+      setPrivateCourses([]);
+      setSelectedCourse((cur) => (cur?.isPrivate ? null : cur));
+      return;
+    }
+
+    (async () => {
+      try {
+        const token = await user.getIdToken();
+        const res = await fetch('/api/courses/private', {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store',
+        });
+        if (!res.ok) {
+          if (!cancelled) {
+            setPrivateCourses([]);
+            setSelectedCourse((cur) => (cur?.isPrivate ? null : cur));
+          }
+          return;
+        }
+        const data = (await res.json()) as { courses?: TechCourse[] };
+        if (!cancelled) {
+          const list = Array.isArray(data.courses) ? data.courses : [];
+          setPrivateCourses(list);
+        }
+      } catch {
+        if (!cancelled) {
+          setPrivateCourses([]);
+          setSelectedCourse((cur) => (cur?.isPrivate ? null : cur));
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  const allCourses = useMemo(
+    () => [...TECH_COURSES, ...privateCourses],
+    [privateCourses],
+  );
+
   const filteredCourses = useMemo(
     () =>
       selectedCategory === 'Todos'
-        ? TECH_COURSES
-        : TECH_COURSES.filter((c) => c.category === selectedCategory),
-    [selectedCategory],
+        ? allCourses
+        : allCourses.filter((c) => c.category === selectedCategory),
+    [selectedCategory, allCourses],
   );
 
   const totalStats = useMemo(() => {
-    const totalLessons = TECH_COURSES.reduce((acc, c) => acc + c.lessons.length, 0);
+    const totalLessons = allCourses.reduce((acc, c) => acc + c.lessons.length, 0);
     const doneLessons = progress.completedLessonIds.length;
     return { totalLessons, doneLessons };
-  }, [progress.completedLessonIds]);
+  }, [allCourses, progress.completedLessonIds]);
 
   const resetInputs = () => {
     setSelectedChoice(null);
@@ -1551,8 +1600,14 @@ export function TechCoursesView({ onBackHome, onAskTutor }: TechCoursesViewProps
                   <Icon className="w-7 h-7" />
                 </div>
                 <div className="space-y-1.5">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                    {selectedCourse.category} · Trilha do 0 ao Pro
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                    <span>{selectedCourse.category} · Trilha do 0 ao Pro</span>
+                    {selectedCourse.isPrivate && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[10px] tracking-normal normal-case font-bold">
+                        <Lock className="w-3 h-3" />
+                        Privado · Só você
+                      </span>
+                    )}
                   </div>
                   <h1 className="font-display text-2xl sm:text-3xl font-bold text-white leading-tight">
                     {selectedCourse.title}
@@ -1743,7 +1798,7 @@ export function TechCoursesView({ onBackHome, onAskTutor }: TechCoursesViewProps
               Aprenda passo a passo com guias e exercícios.
             </h1>
             <p className="text-sm sm:text-base text-zinc-400 leading-relaxed">
-              8 trilhas completas do Nível 0 ao Pro com exemplos prontos para copiar, perguntas
+              {allCourses.length} trilhas completas do Nível 0 ao Pro com exemplos prontos para copiar, perguntas
               interativas, 3 chances por questão e correção inteligente.
             </p>
           </div>
@@ -1836,8 +1891,8 @@ export function TechCoursesView({ onBackHome, onAskTutor }: TechCoursesViewProps
               const active = selectedCategory === cat;
               const count =
                 cat === 'Todos'
-                  ? TECH_COURSES.length
-                  : TECH_COURSES.filter((c) => c.category === cat).length;
+                  ? allCourses.length
+                  : allCourses.filter((c) => c.category === cat).length;
               return (
                 <button
                   key={cat}
@@ -1925,9 +1980,17 @@ export function TechCoursesView({ onBackHome, onAskTutor }: TechCoursesViewProps
                     >
                       <Icon className="w-5 h-5" />
                     </div>
-                    <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-zinc-800/80 border border-zinc-700 text-zinc-200">
-                      0 → Pro · {total} módulos
-                    </span>
+                    <div className="flex flex-col items-end gap-1.5">
+                      <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-zinc-800/80 border border-zinc-700 text-zinc-200">
+                        0 → Pro · {total} módulos
+                      </span>
+                      {course.isPrivate && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/40 text-amber-200">
+                          <Lock className="w-3 h-3" />
+                          Privado · Só você
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="space-y-1.5">

@@ -121,6 +121,7 @@ export interface TechCourse {
   tagline: string;
   accent: 'blue' | 'green';
   iconKey: TechIconKey;
+  isPrivate?: boolean;
   lessons: TechLesson[];
 }
 

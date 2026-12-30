@@ -690,6 +690,7 @@ function AppShell() {
 
         {activeTab === 'courses' && (
           <TechCoursesView
+            user={user}
             onBackHome={() => {
               setActiveTab('home');
               window.scrollTo({ top: 0, behavior: 'instant' });
